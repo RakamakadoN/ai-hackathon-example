@@ -6,9 +6,11 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from app.practice import router as practice_router
 from app.tutor import Tutor
 
 app = FastAPI(title="AI Tutor")
+app.include_router(practice_router)
 tutor = Tutor()
 
 
