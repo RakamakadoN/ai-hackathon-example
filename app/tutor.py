@@ -78,11 +78,15 @@ def reference_json(row: dict) -> str:
     }, ensure_ascii=False)
 
 
+def as_example(row: dict, plan: dict) -> dict:
+    return {**row, "answer_json": json.dumps(plan, ensure_ascii=False)}
+
+
 def build_messages(row: dict, fewshot: list[dict]) -> list[dict]:
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     for ex in fewshot:
         messages.append({"role": "user", "content": user_message(ex)})
-        messages.append({"role": "assistant", "content": reference_json(ex)})
+        messages.append({"role": "assistant", "content": ex.get("answer_json") or reference_json(ex)})
     messages.append({"role": "user", "content": user_message(row)})
     return messages
 
@@ -188,7 +192,7 @@ class LlamaCppBackend:
         self.max_tokens = int(os.getenv("MAX_NEW_TOKENS", "256"))
 
     def generate(self, row: dict, fewshot: list[dict]) -> str:
-        resp = self.requests.post(self.url, timeout=60, json={
+        resp = self.requests.post(self.url, timeout=float(os.getenv("LLAMA_TIMEOUT", "25")), json={
             "messages": build_messages(row, fewshot),
             "temperature": 0, "max_tokens": self.max_tokens,
             # Qwen3.5 по умолчанию «думает» перед ответом; репетитору это не нужно
@@ -207,11 +211,34 @@ class Tutor:
         self.backend = BACKENDS[name]()
         k = int(os.getenv("FEWSHOT_K", "2")) if fewshot_k is None else fewshot_k
         self.fewshot = load_fewshot(k=k)
+        self.verified = None
+        if os.getenv("V15_MODE", "rag") != "off":
+            from app import verified_tutor
+            self.verified = verified_tutor.load(ROOT / "data" / "train.csv")
 
     def answer(self, row: dict) -> tuple[TutorAnswer | None, str]:
         """Возвращает (разобранный ответ или None, сырой текст модели)."""
-        raw = self.backend.generate(row, self.fewshot)
-        parsed = parse_answer(raw)
-        if parsed is not None:
-            parsed = remove_leaks(parsed, row)
-        return parsed, raw
+        if self.verified is None:
+            raw = self.backend.generate(row, self.fewshot)
+            parsed = parse_answer(raw)
+            if parsed is not None:
+                parsed = remove_leaks(parsed, row)
+            return parsed, raw
+
+        from app import verified_tutor as v
+        plan = v.verified(self.verified, row)
+        # Найденный разбор — последний пример в промпте: начало промпта остаётся в кэше.
+        shots = self.fewshot if plan is None else [*self.fewshot, as_example(row, plan)]
+        try:
+            raw = self.backend.generate(row, shots)
+        except Exception as exc:  # сбой модели не должен ломать уже готовый ответ
+            parsed, raw = None, f"ERROR: {type(exc).__name__}"
+        else:
+            parsed = parse_answer(raw)
+        if plan is not None:
+            out, _ = v.keep_or_replace(plan, parsed.to_dict() if parsed else None, row)
+        else:
+            if parsed is not None:
+                parsed = remove_leaks(parsed, row)
+            out = v.repair(parsed.to_dict() if parsed else None, row)
+        return TutorAnswer(**out), raw
