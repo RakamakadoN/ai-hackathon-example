@@ -67,6 +67,8 @@ def user_message(row: dict) -> str:
         f"Язык: {row['language']}\nПредмет: {row['subject']}\n"
         f"Задача: {row['task']}\nВерный ответ: {row['correct_answer']}\n"
         f"Ответ ученика: {row['student_answer']}"
+        # Разбор идёт последним: начало промпта остаётся в кэше.
+        + (f"\nПроверенный разбор: {row['plan_json']}" if row.get("plan_json") else "")
     )
 
 
@@ -78,15 +80,15 @@ def reference_json(row: dict) -> str:
     }, ensure_ascii=False)
 
 
-def as_example(row: dict, plan: dict) -> dict:
-    return {**row, "answer_json": json.dumps(plan, ensure_ascii=False)}
+def with_plan(row: dict, plan: dict) -> dict:
+    return {**row, "plan_json": json.dumps(plan, ensure_ascii=False)}
 
 
 def build_messages(row: dict, fewshot: list[dict]) -> list[dict]:
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     for ex in fewshot:
         messages.append({"role": "user", "content": user_message(ex)})
-        messages.append({"role": "assistant", "content": ex.get("answer_json") or reference_json(ex)})
+        messages.append({"role": "assistant", "content": reference_json(ex)})
     messages.append({"role": "user", "content": user_message(row)})
     return messages
 
@@ -227,10 +229,9 @@ class Tutor:
 
         from app import verified_tutor as v
         plan = v.verified(self.verified, row)
-        # Найденный разбор — последний пример в промпте: начало промпта остаётся в кэше.
-        shots = self.fewshot if plan is None else [*self.fewshot, as_example(row, plan)]
+        asked = row if plan is None else with_plan(row, plan)
         try:
-            raw = self.backend.generate(row, shots)
+            raw = self.backend.generate(asked, self.fewshot)
         except Exception as exc:  # сбой модели не должен ломать уже готовый ответ
             parsed, raw = None, f"ERROR: {type(exc).__name__}"
         else:

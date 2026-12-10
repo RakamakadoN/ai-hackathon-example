@@ -67,19 +67,19 @@ class Contract(unittest.TestCase):
 
     def test_unknown_task_gets_original_prompt(self):
         t, seen = Tutor(backend="rule"), []
-        t.backend = Fake(lambda r, s: seen.append(s) or "{}")
+        t.backend = Fake(lambda r, s: seen.append(r.get("plan_json")) or "{}")
         t.answer({"id": 1, "subject": "math", "language": "ru", "task": "Сколько ног у трёх пауков?",
                   "correct_answer": "24", "student_answer": "18"})
-        self.assertEqual(seen, [t.fewshot])
+        self.assertEqual(seen, [None])
 
     def test_prompt_prefix_is_unchanged(self):
         t = Tutor(backend="rule")
         r = next(r for r in rows() if v.verified(t.verified, r))
-        from app.tutor import as_example
+        from app.tutor import with_plan
         a = build_messages(r, t.fewshot)
-        b = build_messages(r, [*t.fewshot, as_example(r, v.verified(t.verified, r))])
-        self.assertEqual(a[:-1], b[:len(a) - 1])
-        self.assertEqual(a[-1], b[-1])
+        b = build_messages(with_plan(r, v.verified(t.verified, r)), t.fewshot)
+        self.assertEqual(a[:-1], b[:-1])
+        self.assertTrue(b[-1]["content"].startswith(a[-1]["content"]))
 
     def test_off_mode_is_original(self):
         with mock.patch.dict(os.environ, {"V15_MODE": "off"}):
