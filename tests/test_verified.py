@@ -105,6 +105,12 @@ class Fidelity(unittest.TestCase):
             self.assertFalse(kept)
             self.assertEqual(out, self.PLAN)
 
+    def test_swapped_roles_are_rejected(self):
+        """Seen from the real model: it exchanged weak and strong acid."""
+        p = {**self.PLAN, "diagnosis": "Ты посчитал слабую кислоту полностью диссоциированной, как сильную."}
+        f = {**p, "diagnosis": "Ты посчитал сильную кислоту полностью диссоциированной, как слабую."}
+        self.assertFalse(v.keep_or_replace(p, f, self.ROW)[1])
+
     def test_verdict_or_direction_flip_is_rejected(self):
         t = Tutor(backend="rule")
         swaps = [("Верно", "Неверно"), ("Дұрыс", "Қате"), ("меньше", "больше"), ("больше", "меньше"),

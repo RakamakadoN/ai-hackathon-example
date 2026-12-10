@@ -29,6 +29,10 @@ def _stems(text):
     return {w[:5].casefold() for w in _WORD.findall(text)}
 
 
+def _order(text):
+    return [w[:5].casefold() for w in _WORD.findall(text)]
+
+
 def faithful(plan: dict, spoken: dict, task: str, keep_share: float = 0.5) -> list[str]:
     """Reasons to reject a paraphrase; numbers, negations and content must survive."""
     bad = []
@@ -41,6 +45,9 @@ def faithful(plan: dict, spoken: dict, task: str, keep_share: float = 0.5) -> li
             bad.append("new_number")
         if _exact(a) != _exact(b):
             bad.append("formula_or_direction")
+        # Same content words in the same order: swapped roles reverse the meaning.
+        if _order(a) != _order(b):
+            bad.append("word_order")
         keep = _stems(a)
         if keep and len(keep & _stems(b)) < keep_share * len(keep):
             bad.append("content_lost")
