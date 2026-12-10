@@ -431,7 +431,7 @@ def _ev(e, env, imp_as_and):
 
 def _truth_extract(task, lang):
     runs = [m[0] for m in re.finditer(r"(?:[A-Z]|[∧∨¬→↔⊕()]|[ \t])+", task) if re.search(r"[A-Z]", m[0]) and re.search(r"[∧∨¬→↔⊕]", m[0])]
-    if len(runs) != 1:
+    if len(runs) != 1 or "→" not in runs[0] or re.search(r"лож|жалған", task, re.I):
         return None
     toks = _FTOK.findall(runs[0].strip().rstrip('(').lstrip(')'))  # drop prose parentheses touching the formula
     try:
@@ -460,6 +460,8 @@ def _truth_count(p, imp_as_and):
 def _bubble_extract(task, lang):
     m = re.search(r"\[([^\]]{1,400})\]", _norm(task))
     low = task.casefold()
+    if re.search(r"проход|сравнени|салыстыру|өтуде|өтуінде", low):
+        return None  # another quantity is asked for
     if not m or not re.fullmatch(r"\s*-?\d+(?:\s*,\s*-?\d+)*\s*", m[1]):
         return None
     arr = [int(x) for x in m[1].split(",")]

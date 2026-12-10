@@ -13,6 +13,7 @@ import csv
 import re
 
 from app.leak import is_same_answer, leaks_answer
+from app.verified.answers import same_answer
 from app.verified.engine import NEUTRAL, UNKNOWN_CAUSE, Engine
 from app.verified.faithful import faithful
 from app.verified.gates import check, fields, leaks, right_language, well_formed
@@ -21,8 +22,10 @@ from app.verified.library import Library, case_from_row
 KEYS = ("subject", "language", "task", "correct_answer", "student_answer")
 KAZAKH = re.compile(r"[әғқңөұүһі]", re.I)
 CONFIRMS = {"ru": re.compile(r"(?<!не)(?<!не )(?<!\w)(?:верн|правильн)", re.I), "kk": re.compile(r"дұрыс(?!\s+емес)", re.I)}
-DENIES = {"ru": re.compile(r"неверн|неправильн|не верн|не правильн|ошиб", re.I),
+DENIES = {"ru": re.compile(r"неверн|неправильн|не\s+(?:\w+\s+)?(?:верн|правильн)|ошиб(?!к\w* нет)", re.I),
           "kk": re.compile(r"дұрыс\s+емес|қате", re.I)}
+STARTS_RIGHT = {"ru": re.compile(r"\W*(?:да\W+)?(?:ты\s+)?(?:(?:твой\s+)?ответ\s+)?(?:верн|правильн)", re.I),
+                "kk": re.compile(r"\W*(?:иә\W+)?(?:сенің\s+)?(?:жауап\w*\s+)?дұрыс(?!\s+емес)", re.I)}
 RIGHT = {
     "ru": {"diagnosis": "Ответ верный.",
            "hint_steps": ["Назови правило, которое привело тебя к результату.",
@@ -68,6 +71,7 @@ def keep_or_replace(plan: dict, spoken: dict | None, row: dict) -> tuple[dict, b
 def repair(spoken: dict | None, row: dict) -> dict:
     """Путь без подтверждённой темы: оставить текст Qwen, исправить то, что код знает точно."""
     lang = row["language"] if row["language"] in NEUTRAL else "ru"
+    same = same_answer(row["student_answer"], row["correct_answer"])
     right = is_same_answer(row["student_answer"], row["correct_answer"])
     spare = RIGHT[lang] if right else dict(NEUTRAL[lang], diagnosis=UNKNOWN_CAUSE[lang])
     if spoken is None:
@@ -80,6 +84,8 @@ def repair(spoken: dict | None, row: dict) -> dict:
     diagnosis = spoken["diagnosis"] if ok(spoken["diagnosis"]) else spare["diagnosis"]
     if right and (DENIES[lang].search(diagnosis) or not CONFIRMS[lang].search(diagnosis)):
         diagnosis = spare["diagnosis"]
+    if same is False and STARTS_RIGHT[lang].match(diagnosis) and not DENIES[lang].search(diagnosis):
+        diagnosis = UNKNOWN_CAUSE[lang]
     hints = [h for h in spoken["hint_steps"] if ok(h)][:4]
     hints += [h for h in spare["hint_steps"] if h not in hints][:max(0, 2 - len(hints))]
     question = spoken["check_question"] if ok(spoken["check_question"]) else spare["check_question"]

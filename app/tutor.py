@@ -192,7 +192,7 @@ class LlamaCppBackend:
         self.max_tokens = int(os.getenv("MAX_NEW_TOKENS", "256"))
 
     def generate(self, row: dict, fewshot: list[dict]) -> str:
-        resp = self.requests.post(self.url, timeout=float(os.getenv("LLAMA_TIMEOUT", "25")), json={
+        resp = self.requests.post(self.url, timeout=float(os.getenv("LLAMA_TIMEOUT", "60" if os.getenv("V15_MODE") == "off" else "25")), json={
             "messages": build_messages(row, fewshot),
             "temperature": 0, "max_tokens": self.max_tokens,
             # Qwen3.5 по умолчанию «думает» перед ответом; репетитору это не нужно

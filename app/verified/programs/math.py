@@ -267,7 +267,7 @@ def _pi(s):
 def _trig(t):
     m = _single(r"\b(sin|cos|tg|tan) ?\(? ?(\d{0,3}) ?[*·]? ?x ?\)? ?= ?0(?!\d|\.\d)", t)
     seg = _single(r"\[([^\[\];,]{1,12})[;,]([^\[\];,]{1,12})\]", t)
-    if not m or not seg:
+    if not m or not seg or re.search(r"[+\-−*·)\dx²]\s*$", t[:m.start()]) or not m[2]:
         return None
     k, lo, hi = _coef(m[2]), _pi(seg[1]), _pi(seg[2])
     if not k or lo is None or hi is None or lo > hi:

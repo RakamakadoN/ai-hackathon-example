@@ -12,6 +12,12 @@ from dataclasses import dataclass
 
 NUM = re.compile(r"\d+(?:[.,]\d+)?")
 WORD = re.compile(r"[^\W\d_][\w₀-₉⁰-⁹]*")
+MINUS = "-−–"
+# Fragments whose meaning is lost when only digits are masked: x − 3, [−π; π], e^(−2x), (x).
+FRAGMENT = re.compile(r"[a-zа-я]?[+\-−–]#|\[[^\[\]]*\]|\^?\([^()]*\)", re.I)
+SHIFT = re.compile(r"\bx\s*[+\-−–]\s*\d+(?:[.,]\d+)?")
+FORMULA = re.compile(r"[A-Z][A-Za-z₀-₉⁰-⁹⁺⁻]*")
+LIMITING = re.compile(r"недостат|избыт|жетіспе|артық", re.I)
 # Distinct corpus tasks needed before wording counts as task-independent.
 MIN_SUPPORT, MIN_SUPPORT_NO_DIGITS = 3, 2
 
@@ -57,6 +63,26 @@ def _cos(a: dict, b: dict) -> float:
 
 def _words(text: str) -> set[str]:
     return {w.casefold() for w in WORD.findall(text)}
+
+
+def _fragments(text: str) -> set[str]:
+    t = re.sub(r"\s+", "", NUM.sub("#", text)).replace("−", "-").replace("–", "-")
+    return {m.casefold() for m in FRAGMENT.findall(t)}
+
+
+def _squeeze(text: str) -> str:
+    return re.sub(r"\s+", "", text).replace("−", "-").replace("–", "-")
+
+
+def _quantities(task: str) -> list[tuple[str, bool]]:
+    """Numbers of the task with a flag: is this one negative (a unary minus before it)?"""
+    out = []
+    for m in NUM.finditer(task):
+        i = m.start()
+        minus = i > 0 and task[i - 1] in MINUS
+        # "−20 °C", "= −4", "(−3" but not "x−5" or "32 − 27".
+        out.append((m.group(), minus and (i == 1 or not (task[i - 2].isalnum() or task[i - 2] in ")]"))))
+    return out
 
 
 class Library:
@@ -105,21 +131,59 @@ class Library:
 
     def _bind(self, language, topic, status, text, task) -> str:
         seen = self._texts[language, topic, status][NUM.sub("#", text)]
+        twins = [(s, t) for s, t in seen if NUM.sub("#", t) == NUM.sub("#", task)]
+        # All supporting tasks first; failing that, only those with this task's exact wording.
+        return self._bind_to(seen, text, task) or self._bind_to(twins, text, task)
+
+    @staticmethod
+    def _bind_to(seen, text, task) -> str:
         need = MIN_SUPPORT if NUM.search(text) else MIN_SUPPORT_NO_DIGITS
-        if len({t for _, t in seen}) < need:
+        if len({t for _, t in seen}) < need or _foreign(text, [t for _, t in seen], task):
             return ""
-        mine, numbers = NUM.findall(task), NUM.findall(text)
+        mine, numbers = _quantities(task), NUM.findall(text)
+        theirs = [_quantities(t) for _, t in seen]
         out = []
         for i, n in enumerate(numbers):
             column = [NUM.findall(s)[i] for s, _ in seen]
             if len(set(column)) == 1:
+                # A constant of the topic, unless it is merely the value all these tasks share.
+                if all(n in [v for v, _ in q] for q in theirs) and n not in [v for v, _ in mine]:
+                    return ""
                 out.append(n)
                 continue
             slots = [j for j in range(len(mine))
-                     if all(j < len(x := NUM.findall(t)) and x[j] == v
-                            for v, (_, t) in zip(column, seen))]
+                     if all(j < len(q) and q[j] == (v, mine[j][1]) for v, q in zip(column, theirs))]
             if not slots:
                 return ""
-            out.append(mine[slots[0]])
+            out.append(mine[slots[0]][0])
         it = iter(out)
-        return NUM.sub(lambda _m: next(it), text)
+        bound = NUM.sub(lambda _m: next(it), text)
+        # A written expression must be one the task contains.
+        whole = _squeeze(task)
+        # unless every case of the topic uses the same example and their tasks do not contain it.
+        fixed = len({s for s, _ in seen}) == 1
+        if any((e := _squeeze(m.group())) not in whole and not (fixed and not any(e in _squeeze(t) for _, t in seen))
+               for m in SHIFT.finditer(bound)):
+            return ""
+        shifts = [_squeeze(m.group()) for m in SHIFT.finditer(bound)]
+        if not fixed and len(set(shifts)) < len(shifts):
+            return ""
+        # "20 °C" while the task says "−20 °C".
+        for m in re.findall(r"(?:^|\s)([-−–]?\d+(?:[.,]\d+)?\s*°C)", bound):
+            e = _squeeze(m)
+            inside = re.search(rf"(?<![-\d,.]){re.escape(e)}", whole)
+            if not inside and not (fixed and not any(re.search(rf"(?<![\d,.]){re.escape(e.lstrip('-'))}", _squeeze(t)) for _, t in seen)):
+                return ""
+        return bound
+
+
+def _foreign(text: str, tasks: list[str], task: str) -> bool:
+    """The text belongs to a narrower family than the topic: its tasks share what this one lacks."""
+    shared = set.intersection(*(_fragments(t) for t in tasks)) - _fragments(task)
+    if shared and re.search(r"[A-Za-zπ]", text):
+        return True
+    unknown = {f for f in FORMULA.findall(text) if f not in task}
+    if unknown and set.intersection(*(_words(t) for t in tasks)) - _words(task):
+        return True
+    # Which reagent runs out depends on the amounts, not on the wording.
+    return bool(LIMITING.search(text) and FORMULA.search(text))

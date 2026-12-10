@@ -28,6 +28,7 @@ UNDECIDED = {
     "ru": "Запись ответа не удалось надёжно сравнить с проверкой. Пройди решение по шагам.",
     "kk": "Жауаптың жазылуын сенімді түрде тексеру мүмкін болмады. Шешімді қадамдап қарап шық.",
 }
+CONFIRM = {"ru": "Ответ верный.", "kk": "Жауабың дұрыс."}
 NEUTRAL = {
     "ru": {"diagnosis": UNDECIDED["ru"],
            "hint_steps": ["Выпиши, что дано и что нужно найти.",
@@ -112,6 +113,11 @@ class Engine:
             diagnosis, hints, question = w
             if state == "TOPIC_ONLY":
                 diagnosis = (UNKNOWN_CAUSE if same is False else UNDECIDED)[lang]
+            elif not diagnosis and state == "CONFIRMED":
+                diagnosis = CONFIRM[lang]
+            if len(hints) == 1:
+                hints = (*hints, NEUTRAL[lang]["hint_steps"][1])
+            question = question or NEUTRAL[lang]["check_question"]
             a = {"diagnosis": diagnosis, "hint_steps": list(hints), "check_question": question}
             if not check(a, row, trusted_language=True):
                 return Result(state, a, route.topic, cause)

@@ -15,7 +15,7 @@ _WORDS = {
     19: "девятнадцать", 20: "двадцать двадцати жиырма",
 }
 _KK = re.compile(r"[әғқңөұүһі]", re.I)
-_RU_ONLY_HINT = re.compile(r"\b(?:ты|нужно|если|чтобы|потому|ответ|верно|неверно|найди|проверь)\b", re.I)
+_RU_ONLY_HINT = re.compile(r"(?<![\w\-²³⁺⁻₀-₉)])(?:ты|нужно|если|чтобы|потому|ответ|верно|неверно|найди|проверь)\b", re.I)
 _FOREIGN = re.compile(r"[֐-ۿ぀-ヿ㐀-鿿가-힯]")
 
 
@@ -40,6 +40,9 @@ def _values(text: str):
 def leaks(text: str, answer: str, task: str) -> bool:
     """The reference appears as a number, rounded value, number word or literal string."""
     a = parse_number(answer)
+    if re.fullmatch(r"(?=.*[A-F])[0-9A-F]+", answer.strip()) or (a is None and answer.strip().isalpha()):
+        find = re.compile(rf"(?<!\w){re.escape(answer.strip())}(?!\w)", re.I).search
+        return find(text) is not None and find(task) is None
     if a is None:
         c = canon(answer)
         return len(c) > 1 and c in canon(text) and c not in canon(task)
@@ -63,7 +66,7 @@ def right_language(text: str, language: str) -> bool:
         return False
     if language == "ru":
         return not _KK.search(re.sub(r"\b[ij]\b", "", text))
-    return not (_RU_ONLY_HINT.search(text) or (len(text) > 40 and not _KK.search(text)))
+    return not _RU_ONLY_HINT.search(text)
 
 
 def check(a: dict, row: dict, trusted_language: bool = False) -> list[str]:

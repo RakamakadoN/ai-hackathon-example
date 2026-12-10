@@ -105,6 +105,37 @@ class Fidelity(unittest.TestCase):
             self.assertFalse(kept)
             self.assertEqual(out, self.PLAN)
 
+    def test_verdict_or_direction_flip_is_rejected(self):
+        t = Tutor(backend="rule")
+        swaps = [("Верно", "Неверно"), ("Дұрыс", "Қате"), ("меньше", "больше"), ("больше", "меньше"),
+                 ("Прибавь", "Вычти"), ("Раздели", "Умножь"), ("m/M", "M/m"), ("көбейт", "бөл")]
+        for r in rows():
+            p = v.verified(t.verified, r)
+            if p is None:
+                continue
+            flips = [dict(p, diagnosis=w + p["diagnosis"]) for w in ("Верно: ", "Дұрыс: ", "Неверно: ")]
+            text = json.dumps(p, ensure_ascii=False)
+            flips += [json.loads(text.replace(a, b)) for a, b in swaps if a in text]
+            for f in flips:
+                with self.subTest(id=r["id"], f=f["diagnosis"][:40]):
+                    self.assertFalse(v.keep_or_replace(p, f, r)[1])
+
+    def test_plan_never_borrows_another_tasks_expression(self):
+        t = Tutor(backend="rule")
+        for task, answer, wrong, bad in [
+            ("Решите уравнение: log₂(x + 2) + log₂(x) = 3. Если корней несколько, перечислите их через точку с запятой.", "2", "-4; 2", "x − 3"),
+            ("Сколько корней имеет уравнение sin(12x) = 0 на отрезке [0; π]?", "13", "11", "[−π"),
+            ("Для реакции 2H₂ + O₂ → 2H₂O взяли 20 г H₂ и 71 г O₂. Какая масса воды (H₂O) образуется? Ответ в граммах, округлите до десятых.", "79,9", "79,9", "H₂ в недостатке"),
+        ]:
+            subject = "chemistry" if "реакции" in task else "math"
+            p = v.verified(t.verified, dict(subject=subject, language="ru", task=task, correct_answer=answer, student_answer=wrong))
+            self.assertIsNotNone(p)
+            self.assertNotIn(bad, " ".join(v.fields(p)))
+
+    def test_wrong_learner_is_not_praised(self):
+        for d in ("Верно, молодец.", "Ответ верный.", "Ты правильно решил."):
+            self.assertNotEqual(v.repair(dict(self.PLAN, diagnosis=d), self.ROW)["diagnosis"], d)
+
     def test_correct_learner_is_never_told_wrong(self):
         row = dict(self.ROW, student_answer="12")
         for d in ("Ответ неверный.", "Ты перепутал формулы.", "Здесь ошибка."):
