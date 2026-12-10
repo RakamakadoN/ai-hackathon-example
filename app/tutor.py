@@ -108,8 +108,9 @@ def parse_answer(raw: str) -> TutorAnswer | None:
         hints = [hints]
     if not isinstance(data.get("diagnosis"), str) or not isinstance(hints, list):
         return None
-    return TutorAnswer(data["diagnosis"].strip(), [str(h).strip() for h in hints if str(h).strip()],
-                       str(data.get("check_question", "")).strip())
+    question = data.get("check_question")
+    return TutorAnswer(data["diagnosis"].strip(), [h.strip() for h in hints if isinstance(h, str) and h.strip()],
+                       question.strip() if isinstance(question, str) else "")
 
 
 def remove_leaks(ans: TutorAnswer, row: dict) -> TutorAnswer:

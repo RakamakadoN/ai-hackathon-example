@@ -4,7 +4,7 @@
 
 - [Ноутбук для воспроизведения обучения](kaggle/AI-for-Education-Qwen-Release.ipynb): Qwen3.5-0.8B, LoRA на официальном `data/train.csv`, экспорт GGUF Q8_0. Проверочный `data/check.csv` не используется для обучения.
 - [Kaggle Notebook](https://www.kaggle.com/code/diyazseisenbayev/notebook0a57ddb820) — публичный ноутбук с кодом воспроизведения обучения и экспорта.
-- [Конкурсный релиз v1.0.0 с весами GGUF](https://github.com/RakamakadoN/ai-hackathon-example/releases/tag/v1.0.0) и [исходный отчёт бенча](BENCH_REPORT.md). Хеш в отчёте указывает на `ea5d777`: следующий коммит `9f9e23e` добавил сам отчёт и не менял сервис или веса.
+- [Конкурсный релиз v1.0.0 с весами GGUF](https://github.com/RakamakadoN/ai-hackathon-example/releases/tag/v1.0.0) и [отчёт бенча](BENCH_REPORT.md). Хеш в отчёте указывает на коммит сервиса; следующий коммит добавил сам отчёт и не менял сервис или веса.
 
 ChatGPT использовался для подготовки ноутбука LoRA/GGUF, проверки сервиса и тестов, сравнения ответов и оформления документации. На этом запуске синтетические данные и выводы других моделей не использовались для обучения. Конкурсный сервис работает офлайн с одной Qwen.
 
@@ -21,7 +21,7 @@ ChatGPT использовался для подготовки ноутбука 
 
 ### Отчёт об ИИ-инструментах
 
-- Claude (Anthropic): аудит, код `app/verified*`, изменения `app/tutor.py`, `Dockerfile` и `docker/entrypoint.sh`, тесты, этот раздел.
+- Claude (Anthropic): аудит, код `app/verified*`, изменения `app/tutor.py`, `app/server.py`, `Dockerfile` и `docker/entrypoint.sh`, тесты, этот раздел.
 - ChatGPT: см. начало README.
 
 Веса `model.gguf` получены дообучением Qwen3.5-0.8B (Apache-2.0) и квантованием Q8_0.
