@@ -22,7 +22,7 @@ ChatGPT использовался для подготовки ноутбука 
 ### Отчёт об ИИ-инструментах
 
 - Claude (Anthropic): аудит, код `app/verified*`, изменения `app/tutor.py`, `Dockerfile` и `docker/entrypoint.sh`, тесты, этот раздел.
-- Остальные инструменты указаны ниже в README.
+- ChatGPT: см. начало README.
 
 Веса `model.gguf` получены дообучением Qwen3.5-0.8B (Apache-2.0) и квантованием Q8_0.
 
