@@ -15,8 +15,13 @@ fi
 LLAMA_BIN="${LLAMA_BIN:-/app/llama-server}"
 command -v "${LLAMA_BIN}" >/dev/null 2>&1 || LLAMA_BIN="$(command -v llama-server)"
 
-"${LLAMA_BIN}" -m "${MODEL_PATH}" --host 127.0.0.1 --port 8081 \
-  -t "${LLAMA_THREADS}" -c 4096 --log-disable &
+# Если сервер модели упадёт, он поднимется снова: без него ответы шли бы без участия Qwen.
+(while true; do
+  "${LLAMA_BIN}" -m "${MODEL_PATH}" --host 127.0.0.1 --port 8081 \
+    -t "${LLAMA_THREADS}" -c 4096 --log-disable || true
+  echo "llama-server остановился, перезапуск" >&2
+  sleep 1
+done) &
 
 # ждём, пока модель загрузится (лимит по ТЗ — 60 секунд)
 for _ in $(seq 1 60); do

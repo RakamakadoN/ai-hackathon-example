@@ -1,8 +1,8 @@
 """Проверенный разбор задачи (V1.5) рядом с Qwen.
 
 Код строит разбор из открытого train.csv, только если программа темы воспроизвела верный ответ
-из запроса. Затем ответ пишет Qwen, видя этот разбор; код сверяет её текст и при расхождении
-отдаёт сам разбор. Если тема не подтверждена, работает обычный путь Qwen, а код чинит лишь
+из запроса. Qwen получает этот разбор и пишет ответ, но код принимает её текст лишь при почти
+дословном совпадении, иначе отдаёт сам разбор: содержание на таких темах задаёт разбор. Если тема не подтверждена, работает обычный путь Qwen, а код чинит лишь
 формат, язык и вердикт «верно/неверно». Второй языковой модели нет.
 
 V15_MODE: rag (по умолчанию) | off — поведение v1.0.0 без изменений.
@@ -72,7 +72,7 @@ def repair(spoken: dict | None, row: dict) -> dict:
     """Путь без подтверждённой темы: оставить текст Qwen, исправить то, что код знает точно."""
     lang = row["language"] if row["language"] in NEUTRAL else "ru"
     same = same_answer(row["student_answer"], row["correct_answer"])
-    right = is_same_answer(row["student_answer"], row["correct_answer"])
+    right = same is True or is_same_answer(row["student_answer"], row["correct_answer"])
     spare = RIGHT[lang] if right else dict(NEUTRAL[lang], diagnosis=UNKNOWN_CAUSE[lang])
     if spoken is None:
         return dict(spare)
@@ -84,7 +84,8 @@ def repair(spoken: dict | None, row: dict) -> dict:
     diagnosis = spoken["diagnosis"] if ok(spoken["diagnosis"]) else spare["diagnosis"]
     if right and (DENIES[lang].search(diagnosis) or not CONFIRMS[lang].search(diagnosis)):
         diagnosis = spare["diagnosis"]
-    if same is False and STARTS_RIGHT[lang].match(diagnosis) and not DENIES[lang].search(diagnosis):
+    if same is False and STARTS_RIGHT[lang].match(diagnosis) and not DENIES[lang].search(diagnosis) \
+            and not re.search(r"(?<!\w)(?:но|однако|а|бірақ|алайда)(?!\w)", diagnosis, re.I):
         diagnosis = UNKNOWN_CAUSE[lang]
     hints = [h for h in spoken["hint_steps"] if ok(h)][:4]
     hints += [h for h in spare["hint_steps"] if h not in hints][:max(0, 2 - len(hints))]
